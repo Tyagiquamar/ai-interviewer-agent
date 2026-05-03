@@ -16,11 +16,37 @@ import type { EvaluationReport } from "@/lib/evaluation";
 import { formatAgentStateForFinalReport, parseAgentState } from "@/lib/agent-state";
 import { buildCoverageSummary, formatCoverageForPrompt } from "@/lib/coverage-state";
 
-type Body = { sessionId?: string };
+type Body = { sessionId?: string; force?: boolean };
 
-function verifyQuotes(evaluation: EvaluationReport, transcript: string) {
+function extractCandidateMessageBodies(transcript: string): string[] {
+  return transcript
+    .split(/\n\n---\n\n/)
+    .map((chunk) => chunk.trim())
+    .filter((chunk) => chunk.startsWith("Candidate:"))
+    .map((chunk) => chunk.slice("Candidate:".length).trimStart());
+}
+
+/**
+ * Each evidence quote must appear verbatim inside at least one candidate turn.
+ * (Previously we required substring `Candidate: ${quote}` which only worked when
+ * the quote started at the beginning of the message — mid-message excerpts always failed.)
+ */
+function verifyQuotes(
+  evaluation: EvaluationReport,
+  transcript: string,
+  opts?: { minQuoteLen?: number },
+) {
+  const minLen = opts?.minQuoteLen ?? 20;
+  const bodies = extractCandidateMessageBodies(transcript);
+  const norm = (s: string) => s.replace(/\s+/g, " ").trim();
+
   return evaluation.evidenceQuotes.every((q) => {
-    return q.quote.length > 20 && transcript.includes(`Candidate: ${q.quote}`);
+    const quote = q.quote.trim();
+    if (quote.length < minLen) return false;
+    if (bodies.some((body) => body.includes(quote))) return true;
+    const qn = norm(quote);
+    if (qn.length < minLen) return false;
+    return bodies.some((body) => norm(body).includes(qn));
   });
 }
 
@@ -78,8 +104,9 @@ export async function POST(request: Request) {
 
     const transcript = buildEvaluatorTranscript(dbMessages);
     const coverageSummary = buildCoverageSummary(dbMessages);
+    const forceEnd = body.force === true;
 
-    if (!coverageSummary.complete) {
+    if (!coverageSummary.complete && !forceEnd) {
       return NextResponse.json(
         {
           error:
@@ -99,30 +126,38 @@ export async function POST(request: Request) {
     const agentSummary = formatAgentStateForFinalReport(
       parseAgentState(session.agent_state_json),
     );
+    const coverageNote =
+      forceEnd && !coverageSummary.complete
+        ? `\n\nIMPORTANT: The candidate ended the interview early. Mandatory coverage was NOT complete.\nMissing areas: ${coverageSummary.missing.join("; ") || "unknown"}.\nScore conservatively and list missingEvidence accordingly — do not infer facts not in the transcript.\n`
+        : "";
+
     const evaluationContext = `RUBRIC SUMMARY:
 ${agentSummary}
 
 COVERAGE SUMMARY:
-${formatCoverageForPrompt(coverageSummary)}`;
+${formatCoverageForPrompt(coverageSummary)}${coverageNote}`;
+
+    const quoteOpts =
+      forceEnd && !coverageSummary.complete ? { minQuoteLen: 12 } : undefined;
 
     let evaluation: EvaluationReport | undefined;
     try {
       let attempts = 0;
-      while (attempts < 2) {
+      while (attempts < 3) {
         evaluation = await generateEvaluation(
           transcript,
           hasInterviewMaterials(materials) ? materials : undefined,
           evaluationContext,
         );
 
-        if (verifyQuotes(evaluation, transcript)) {
+        if (verifyQuotes(evaluation, transcript, quoteOpts)) {
           break;
         }
 
         attempts++;
       }
 
-      if (!evaluation || !verifyQuotes(evaluation, transcript)) {
+      if (!evaluation || !verifyQuotes(evaluation, transcript, quoteOpts)) {
         throw new Error("Evaluation failed: quotes could not be verified against transcript");
       }
     } catch (e) {
@@ -157,7 +192,13 @@ ${formatCoverageForPrompt(coverageSummary)}`;
       );
     }
 
-    return NextResponse.json({ sessionId, evaluation });
+    return NextResponse.json({
+      sessionId,
+      evaluation,
+      ...(forceEnd && !coverageSummary.complete
+        ? { coverageIncomplete: true as const }
+        : {}),
+    });
   } catch (e) {
     console.error(e);
     const msg =

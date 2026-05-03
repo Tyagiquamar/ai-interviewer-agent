@@ -82,6 +82,7 @@ export function InterviewRoom({
   const pendingAutoEndAssistantIdRef = useRef<string | null>(null);
   const autoEndFallbackTimerRef = useRef(0);
   const voiceControlsRef = useRef<DeepgramVoiceControlsHandle | null>(null);
+  const endInterviewInFlightRef = useRef(false);
 
   const scrollToBottom = useCallback(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -165,37 +166,47 @@ export function InterviewRoom({
     scrollToBottom();
   }, [messages, awaitingAssistant, sending, scrollToBottom]);
 
+  /** Always request final evaluation — server skips mandatory-coverage gate (`force: true`). */
   const endInterview = useCallback(async () => {
-    if (ending) return;
+    if (endInterviewInFlightRef.current) return;
+    endInterviewInFlightRef.current = true;
     setEndError(null);
     setEnding(true);
+    const END_TIMEOUT_MS = 120_000;
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), END_TIMEOUT_MS);
     try {
       const res = await fetch("/api/interview/end", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sessionId }),
+        body: JSON.stringify({ sessionId, force: true }),
+        signal: controller.signal,
       });
+      window.clearTimeout(timeoutId);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         const base =
           typeof data.error === "string" ? data.error : "Could not complete interview";
-        const missing = Array.isArray(data.missingCoverage)
-          ? `\nMissing: ${data.missingCoverage.join(", ")}`
-          : "";
-        const next =
-          typeof data.nextRequiredQuestion === "string"
-            ? `\nNext: ${data.nextRequiredQuestion}`
-            : "";
-        setEndError(`${base}${missing}${next}`);
+        setEndError(base);
         return;
       }
-      router.push(`/report/${sessionId}`);
-    } catch {
-      setEndError("Network error.");
+      // Full navigation: more reliable than client router alone (avoids “Finishing…” with no move).
+      const reportUrl = `/report/${sessionId}`;
+      window.location.assign(reportUrl);
+    } catch (e) {
+      window.clearTimeout(timeoutId);
+      if (e instanceof DOMException && e.name === "AbortError") {
+        setEndError(
+          "Report generation timed out (2 min). The server may still be working—check the report link in a new tab or try End again.",
+        );
+      } else {
+        setEndError("Network error.");
+      }
     } finally {
+      endInterviewInFlightRef.current = false;
       setEnding(false);
     }
-  }, [ending, sessionId, router]);
+  }, [sessionId]);
 
   useEffect(() => {
     return () => {
@@ -485,7 +496,7 @@ export function InterviewRoom({
             </Link>
             <button
               type="button"
-              onClick={endInterview}
+              onClick={() => void endInterview()}
               disabled={ending || session.status !== "active"}
               className="inline-flex items-center gap-1.5 rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50"
             >
@@ -503,6 +514,11 @@ export function InterviewRoom({
                 ? " job description"
                 : " resume"}{" "}
             for grounded, multi-step follow-ups—answer with specifics when you can.
+          </p>
+        ) : null}
+        {ending ? (
+          <p className="mx-auto max-w-3xl px-4 pb-2 text-xs text-[var(--muted)] sm:px-6">
+            Generating your report with the AI evaluator — often 30–90 seconds. Keep this tab open.
           </p>
         ) : null}
         {endError ? (

@@ -1,0 +1,30 @@
+Mohd Quamar Tyagi
++91-8279581337 | mohdquamartyagi@gmail.com | New Delhi, India
+
+Education
+Chandigarh Engineering College — Bachelor of Computer Science and Engineering (Oct 2021–2025), 7.9 CGPA
+
+Experience
+Zomato — SDE-1, Gurgaon, India (Jul 2025–Dec 2025) — Go (Golang), gRPC, MySQL, MongoDB, C, Linux
+• Reduced API round-trip overhead by removing redundant gRPC/MySQL calls, improving p90 latency ~5x at scale.
+• Automated ticket workflows and chatbot link-ticket generation, cutting manual ops ~80% and support load ~35%.
+• Integrated CX platforms (Zendesk, Freshdesk) with ticketing, data-sync, and callbacks.
+
+The Linux Foundation — SDE Intern, Seoul (remote) (Nov 2023–March 2024) — Docker, Nginx, gRPC, Linux, Minikube
+• Replaced HTTPS with guided gRPC control buffer architecture (~60% faster data path for supported workloads).
+• CloudForet dev images with plugins; supported 50+ microservices and deployment flow.
+• Container orchestration to shorten dev lifecycle and ship features faster.
+
+ITJOBS — SDE Intern, Mumbai (Jul 2023–Sep 2023) — React, Node, Express, MongoDB
+• Revamped 12 core pages for accessibility and UX.
+• Bot detection removed 2000+ bad posts; deployed reCAPTCHA for 10k+ monthly visitors.
+
+Projects
+Accommodation Finder — React, Node, Express, MongoDB, Docker. JWT auth, bookings, reviews.
+NexLink URL shortener — Next.js, MongoDB, serverless on Vercel, analytics.
+
+Achievements
+Codeforces ~2030+ (Candidate Master), top ~150 in India. LeetCode 2400+ (Guardian, top ~0.6% global). CodeChef 5-star (~2017).
+
+Technical skills
+Languages: Python, C, C++, Java, JavaScript, HTML/CSS. Web: React, Node, microservices, REST. Cloud: Azure, AWS. DB: SQL, NoSQL. CS: DSA, Linux, networks, OS, SDLC, OOP.

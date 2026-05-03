@@ -189,32 +189,41 @@ export async function generateTurnRubricEvaluation(
     model: getGeminiModel(),
     generationConfig: {
       temperature: 0.22,
-      maxOutputTokens: 1024,
+      maxOutputTokens: 2048,
       responseMimeType: "application/json",
       responseSchema: turnRubricSchemaGemini,
     },
   });
 
-  const prompt = buildTurnRubricPrompt(question, answer, recentContext);
-  const result = await model.generateContent({
-    contents: [{ role: "user", parts: [{ text: prompt }] }],
-  });
+  const basePrompt = buildTurnRubricPrompt(question, answer, recentContext);
+  let lastErr: unknown;
 
-  let raw = result.response.text();
-  if (!raw?.trim()) {
-    throw new Error("Empty turn rubric response from model");
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const prompt =
+      attempt === 0
+        ? basePrompt
+        : `${basePrompt}\n\nYour previous answer was invalid or truncated. Return ONE complete JSON object only. strengths and weaknesses must each be non-empty string arrays with at least one item. Every numeric field must be present.`;
+
+    try {
+      const result = await model.generateContent({
+        contents: [{ role: "user", parts: [{ text: prompt }] }],
+      });
+
+      let raw = result.response.text();
+      if (!raw?.trim()) {
+        throw new Error("Empty turn rubric response from model");
+      }
+      raw = raw.trim();
+      const parsed = parseModelJsonResponse(raw, "Turn rubric");
+      return parseTurnRubricResult(parsed);
+    } catch (e) {
+      lastErr = e;
+    }
   }
-  raw = raw.trim();
-  let parsed: unknown;
-  try {
-    parsed = parseModelJsonResponse(raw, "Turn rubric");
-  } catch (e) {
-    const preview = raw.length > 280 ? `${raw.slice(0, 280)}…` : raw;
-    throw new Error(
-      e instanceof Error ? `${e.message} (preview: ${preview})` : "Turn rubric parse failed",
-    );
-  }
-  return parseTurnRubricResult(parsed);
+
+  const msg =
+    lastErr instanceof Error ? lastErr.message : "Turn rubric failed after retries";
+  throw new Error(msg);
 }
 
 export async function generateEvaluation(

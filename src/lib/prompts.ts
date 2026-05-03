@@ -161,7 +161,7 @@ REQUIREMENTS:
   - Quotes must be at least 8-12 words long.
   - Quotes must come ONLY from Candidate: responses, never from Interviewer: messages.
   - Do NOT use generic phrases like "yes", "I think", or "maybe".
-  - For verification, quote text should match text that appears immediately after a "Candidate: " prefix in the transcript.
+  - For verification, each quote must be a contiguous verbatim substring copied from one Candidate message (the text after the "Candidate:" line in that block), never from Interviewer lines. The quote does not need to start at the beginning of the message — any exact excerpt from that candidate text is valid.
 - Consistency analysis:
   - Identify contradictions across answers, if any.
   - Compare self-ratings against demonstrated knowledge and examples.
